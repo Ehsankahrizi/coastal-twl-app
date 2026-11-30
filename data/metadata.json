@@ -1,5 +1,5 @@
 {
-  "lastUpdated": "2026-11-29T21:23:55.078588Z",
+  "lastUpdated": "2026-11-30T10:02:10.278589Z",
   "stationsCount": 478,
   "stationsWithData": 604,
   "totalReadings": 17046,
@@ -7,16 +7,16 @@
   "mhhwTotalStations": 604,
   "downloads": [
     {
-      "date": "2026-11-29",
+      "date": "2026-11-30",
       "region": "atlgulf",
-      "cycle": "18",
+      "cycle": "06",
       "records": 14220,
       "stations": 516
     },
     {
-      "date": "2026-11-29",
+      "date": "2026-11-30",
       "region": "pacific",
-      "cycle": "18",
+      "cycle": "06",
       "records": 2826,
       "stations": 88
     }
