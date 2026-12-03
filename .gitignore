@@ -1,0 +1,16 @@
+# Pipeline outputs: generated on every run and deployed straight to GitHub
+# Pages by .github/workflows/update_twl.yml, so they are not kept in git.
+data/stations.json
+data/twl_data.json
+data/twl_data_mhhw.json
+data/metadata.json
+data/station_datums.json
+data/nwm_htf_5km.json
+data/nwm_htf_10km.json
+data/htf_status_5km.json
+data/htf_status_10km.json
+
+# Local build / OS files
+_site/
+__pycache__/
+.DS_Store

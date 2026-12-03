@@ -5,7 +5,9 @@ Decide whether the pipeline has anything new to publish.
 The workflow is triggered every hour because GitHub delays, and often drops,
 scheduled runs. This check keeps those hourly triggers cheap: the full
 pipeline only runs when NOAA has posted a 6-hourly NWM cycle (t00z, t06z,
-t12z, t18z) newer than the one in data/metadata.json. The result is one
+t12z, t18z) newer than the one currently published on GitHub Pages
+(metadata.json on the live site; the data files are not kept in git). The
+result is one
 update per cycle, about an hour after NOAA posts it (posting itself lags the
 cycle time by ~2 hours).
 
@@ -28,8 +30,11 @@ REGIONS = ["atlgulf", "pacific"]
 CYCLES = ["00", "06", "12", "18"]
 BUCKET_URL = "https://storage.googleapis.com/national-water-model"
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-METADATA_PATH = os.path.join(os.path.dirname(SCRIPT_DIR), "data", "metadata.json")
+# Live site the app reads from; override with PUBLISHED_METADATA_URL.
+PUBLISHED_METADATA_URL = os.environ.get(
+    "PUBLISHED_METADATA_URL",
+    "https://ehsankahrizi.github.io/coastal-twl-app/data/metadata.json",
+)
 
 
 def shef_exists(date, region, cycle):
@@ -58,11 +63,17 @@ def latest_available(region, now):
 
 
 def published():
-    """(date, cycle) per region from the last published run."""
+    """(date, cycle) per region from the run currently live on Pages.
+
+    The query string bypasses the Pages CDN cache (max-age 600 s). If the
+    file can't be read, returns {} so every region counts as new.
+    """
+    url = f"{PUBLISHED_METADATA_URL}?v={int(dt.datetime.now().timestamp())}"
     try:
-        with open(METADATA_PATH) as f:
-            downloads = json.load(f).get("downloads", [])
-    except (OSError, ValueError):
+        with urllib.request.urlopen(url, timeout=20) as resp:
+            downloads = json.load(resp).get("downloads", [])
+    except (urllib.error.URLError, OSError, ValueError) as err:
+        print(f"  Could not read published metadata ({err}); treating as new")
         return {}
     return {d["region"]: (d["date"], d["cycle"]) for d in downloads}
 

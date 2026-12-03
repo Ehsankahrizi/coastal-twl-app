@@ -78,7 +78,7 @@ flowchart TD
     BE --> O3
 
     %% ---------- publish ----------
-    O3 --> G1["Commit & push data/ (only if changed)"]
+    O3 --> G1["Deploy site + data/ to GitHub Pages<br/>(no commit; replaces the last run)"]
     G1 --> G2["GitHub Pages serves data/*.json over HTTPS"]
     G2 --> APP(["📱 Coastal HTF Forecast iOS app<br/>map markers colored by htf_status_*<br/>detail chart from nwm_htf_*"])
 
@@ -155,8 +155,9 @@ This step is called from step ①.
 
 ### ④ Publish
 
-- **Commit:** changed files in `data/` are committed by the "TWL Pipeline Bot".
-- **Serve:** GitHub Pages serves them.
+- **Publish:** the generated files are deployed straight to GitHub Pages as a new deployment; they are not committed, so the repo does not grow with every run (they are listed in `.gitignore`). Pages must be set to **Source: GitHub Actions**.
+- **Datum offsets:** `data/datum_offsets.json` is the only data file a run can commit, and only when it looked up a station it had not seen before.
+- **Serve:** GitHub Pages serves the files at the URLs below.
 - **Retry:** if a run fails, `retry_on_failure.yml` waits one hour and re-runs it, at most twice.
 
 ---
