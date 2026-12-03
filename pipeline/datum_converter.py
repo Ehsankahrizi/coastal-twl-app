@@ -21,7 +21,7 @@ Strategy:
 
 Offsets are cached in data/datum_offsets.json so the API is only called
 once per station across all pipeline runs. Stations that failed are retried
-only by pipeline/build_datum_offsets.py (run by hand), never by the 6-hour run.
+only by pipeline/build_datum_offsets.py (run by hand), never by the scheduled run.
 
 Regional grids:
     VDatum splits the lower 48 into a general "contiguous" grid plus three

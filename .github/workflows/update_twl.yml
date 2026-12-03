@@ -2,14 +2,12 @@ name: Update TWL Forecast Data
 
 on:
   schedule:
-    # Publishes each 6-hourly NWM cycle (t00z, t06z, t12z, t18z).
+    # Publishes each hourly NWM short-range coastal cycle (t00z … t23z).
     #
-    # The trigger is hourly on purpose. GitHub delays scheduled runs by hours
-    # and often drops them: with a 4-a-day cron only 1-2 runs a day started,
-    # leaving forecasts that had already expired. NOAA also posts each cycle
-    # ~2 h after its nominal time, so a fixed 90-minute offset was too early.
-    # Each hourly run first checks whether a new cycle is posted and skips
-    # everything else when it isn't, so the data still updates once per cycle.
+    # NOAA posts a cycle about 1-2 hours after its nominal time. Each hourly
+    # run first checks whether a cycle newer than the published one is
+    # available and skips everything else when it isn't, so a run GitHub
+    # delays or drops (it often does) is simply made up an hour later.
     # Minute 23 avoids the top-of-hour rush when GitHub drops the most runs.
     - cron: '23 * * * *'
   workflow_dispatch:  # Manual trigger from the GitHub UI; always runs
