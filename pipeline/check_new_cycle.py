@@ -4,12 +4,11 @@ Decide whether the pipeline has anything new to publish.
 
 The workflow is triggered every hour because GitHub delays, and often drops,
 scheduled runs. This check keeps those hourly triggers cheap: the full
-pipeline only runs when NOAA has posted a 6-hourly NWM cycle (t00z, t06z,
-t12z, t18z) newer than the one currently published on GitHub Pages
-(metadata.json on the live site; the data files are not kept in git). The
-result is one
-update per cycle, about an hour after NOAA posts it (posting itself lags the
-cycle time by ~2 hours).
+pipeline only runs when NOAA has posted an NWM short-range coastal cycle
+(hourly, t00z … t23z) newer than the one currently published on GitHub
+Pages (metadata.json on the live site; the data files are not kept in git).
+NOAA posts each cycle about 1-2 hours after its nominal time, so most hourly
+triggers find one new cycle; a run GitHub drops is made up the next hour.
 
 Uses only the standard library so it can run before `pip install`.
 
@@ -27,7 +26,7 @@ import urllib.request
 
 # Keep in step with fetch_and_parse.py.
 REGIONS = ["atlgulf", "pacific"]
-CYCLES = ["00", "06", "12", "18"]
+CYCLES = [f"{h:02d}" for h in range(24)]
 BUCKET_URL = "https://storage.googleapis.com/national-water-model"
 
 # Live site the app reads from; override with PUBLISHED_METADATA_URL.
@@ -57,6 +56,8 @@ def latest_available(region, now):
     today = now.date()
     for date in (today, today - dt.timedelta(days=1)):
         for cycle in reversed(CYCLES):
+            if date == today and int(cycle) > now.hour:
+                continue  # hasn't happened yet
             if shef_exists(date, region, cycle):
                 return date.isoformat(), cycle
     return None

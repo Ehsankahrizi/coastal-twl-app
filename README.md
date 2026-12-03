@@ -1,6 +1,6 @@
 # Coastal TWL Forecast
 
-This repo is the automated data pipeline behind the **Coastal HTF Forecast** iOS app. For every 6-hourly NWM cycle it:
+This repo is the automated data pipeline behind the **Coastal HTF Forecast** iOS app. For every hourly NWM cycle it:
 
 1. **Downloads** NOAA National Water Model (NWM) short-range coastal Total Water Level (TWL) forecasts.
 2. **Converts** them from the NAVD88 datum to MHHW (Mean Higher High Water).
@@ -16,7 +16,7 @@ flowchart TD
     %% ---------- triggers ----------
     CRON(["⏰ GitHub Actions, hourly at :23"])
     MANUAL(["▶ Manual run<br/>(workflow_dispatch)"])
-    CHK{"pipeline/check_new_cycle.py<br/>NOAA posted a 00z/06z/12z/18z cycle<br/>newer than the live metadata.json?"}
+    CHK{"pipeline/check_new_cycle.py<br/>NOAA posted an hourly cycle<br/>newer than the live metadata.json?"}
     SKIP(["Stop: nothing new<br/>(~12 s, nothing published)"])
     CRON --> CHK
     CHK -- no --> SKIP
@@ -92,7 +92,7 @@ flowchart TD
 ```
 
 The chart shows the path from NOAA's model output to the app:
-- **Solid arrows** are one run. An hourly trigger stops at the cycle check unless NOAA has posted a new 6-hourly cycle, so the full run happens once per cycle.
+- **Solid arrows** are one run. An hourly trigger stops at the cycle check unless NOAA has posted a new hourly cycle, so the full run happens once per cycle.
 - **Dotted arrows** read from or write to the one-time datum-offset table.
 
 ---
@@ -130,7 +130,7 @@ Results are saved to `data/datum_offsets.json`. As of Sep 2026:
 
 ### ① Download and parse the forecast — `fetch_and_parse.py`
 
-- **Schedule:** the workflow is triggered every hour at :23. `check_new_cycle.py` runs first and skips the rest unless NOAA has posted a 00z/06z/12z/18z cycle newer than the published one. NOAA posts a cycle about 2 hours after its nominal time, so each cycle is published roughly 2–3 hours after it. Hourly triggers make up for GitHub delaying or dropping scheduled runs; a manual run from the Actions tab always runs.
+- **Schedule:** the workflow is triggered every hour at :23. `check_new_cycle.py` runs first and skips the rest unless NOAA has posted a cycle (NWM short-range coastal runs every hour, t00z … t23z) newer than the published one. NOAA posts a cycle about 1–2 hours after its nominal time, so the app's data is typically 2–3 hours behind the cycle time. Hourly triggers make up for GitHub delaying or dropping scheduled runs; a manual run from the Actions tab always runs.
 - **Which cycle:** the newest cycle available today; if none, yesterday's.
 - **Regions:** `atlgulf` and `pacific`.
 - **Source file:** `gs://national-water-model/nwm.YYYYMMDD/…/nwm.tCCz.short_range_coastal.total_water.REGION.shef`

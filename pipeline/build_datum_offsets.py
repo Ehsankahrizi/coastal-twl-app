@@ -2,7 +2,7 @@
 """
 Build / repair the NAVD88 → MHHW offset table (data/datum_offsets.json)
 =======================================================================
-Run this by hand, not from the 6-hour workflow. It computes the offset for
+Run this by hand, not from the scheduled workflow. It computes the offset for
 every NWM station once and saves it; each pipeline run then only reads the
 table (and looks up brand-new stations).
 

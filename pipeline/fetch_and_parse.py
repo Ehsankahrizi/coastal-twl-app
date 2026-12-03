@@ -5,7 +5,7 @@ NWM Coastal TWL Forecast Pipeline
 Downloads SHEF forecast data from NOAA's National Water Model (NWM),
 parses it, matches station metadata, and exports JSON files for the iOS app.
 
-Runs via GitHub Actions once per 6-hourly NWM cycle (see check_new_cycle.py).
+Runs via GitHub Actions once per hourly NWM cycle (see check_new_cycle.py).
 
 Outputs:
     data/stations.json   — Station metadata (id, name, lat, lon, etc.)
@@ -36,7 +36,8 @@ from timezones import timezone_for
 
 # ── Configuration ──────────────────────────────────────────────────────────
 REGIONS = ["atlgulf", "pacific"]  # NWM coastal domains (also available: "hawaii")
-CYCLES = ["00", "06", "12", "18"]
+# NWM short-range coastal runs every hour (t00z … t23z); the newest one wins.
+CYCLES = [f"{h:02d}" for h in range(24)]
 BUCKET_NAME = "national-water-model"
 IEM_URL = "https://mesonet.agron.iastate.edu/sites/networks.php?format=csv&nohtml=&special=alldcp"
 
@@ -63,10 +64,13 @@ def get_latest_available_date():
 
 
 def download_twl_shef(date_str, dest_folder, region="atlgulf", cycle="00"):
-    """Download one SHEF file from NOAA's GCS bucket."""
+    """Download one SHEF file from NOAA's GCS bucket; None if not posted yet.
+
+    Fetches the object by its exact path. Listing the day's folder instead
+    (thousands of files) for each of the 24 hourly cycles was needlessly slow.
+    """
     d = dt.datetime.strptime(date_str, "%Y-%m-%d").date()
     ymd = d.strftime("%Y%m%d")
-    prefix = f"nwm.{ymd}/"
 
     os.makedirs(dest_folder, exist_ok=True)
 
@@ -74,16 +78,15 @@ def download_twl_shef(date_str, dest_folder, region="atlgulf", cycle="00"):
     bucket = client.bucket(BUCKET_NAME)
 
     target = f"nwm.t{cycle}z.short_range_coastal.total_water.{region}.shef"
+    blob_name = f"nwm.{ymd}/short_range_coastal_{region}/{target}"
     local_path = os.path.join(dest_folder, target)
 
-    print(f"  Searching: {prefix} for {target}")
-    for blob in client.list_blobs(bucket_or_name=bucket, prefix=prefix):
-        if blob.name.endswith("/" + target) or blob.name.endswith(target):
-            print(f"  Downloading: {blob.name}")
-            blob.download_to_filename(local_path)
-            return local_path
-
-    return None  # Not found
+    blob = bucket.blob(blob_name)
+    if not blob.exists():
+        return None  # Not posted (yet)
+    print(f"  Downloading: {blob_name}")
+    blob.download_to_filename(local_path)
+    return local_path
 
 
 def parse_shef(input_path, output_path):
@@ -232,8 +235,12 @@ def main():
     with tempfile.TemporaryDirectory() as tmpdir:
         for region in REGIONS:
             for date_str in get_latest_available_date():
-                # Try latest cycle first (descending)
+                # Try latest cycle first (descending), skipping today's
+                # cycles that haven't happened yet.
+                now = dt.datetime.utcnow()
                 for cycle in reversed(CYCLES):
+                    if date_str == now.strftime("%Y-%m-%d") and int(cycle) > now.hour:
+                        continue
                     print(f"\nTrying: {date_str} / {region} / t{cycle}z")
 
                     shef_path = download_twl_shef(date_str, tmpdir, region, cycle)
