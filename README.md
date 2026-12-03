@@ -14,10 +14,14 @@ This repo is the automated data pipeline behind the **Coastal HTF Forecast** iOS
 ```mermaid
 flowchart TD
     %% ---------- triggers ----------
-    CRON(["⏰ GitHub Actions, hourly at :23<br/>runs only when a new NWM cycle<br/>(00z/06z/12z/18z) is posted"])
+    CRON(["⏰ GitHub Actions, hourly at :23"])
     MANUAL(["▶ Manual run<br/>(workflow_dispatch)"])
-    CRON --> S1
-    MANUAL --> S1
+    CHK{"pipeline/check_new_cycle.py<br/>NOAA posted a 00z/06z/12z/18z cycle<br/>newer than the live metadata.json?"}
+    SKIP(["Stop: nothing new<br/>(~12 s, nothing published)"])
+    CRON --> CHK
+    CHK -- no --> SKIP
+    CHK -- yes --> S1
+    MANUAL -- always runs --> S1
 
     %% ---------- step 1 ----------
     subgraph P1["① pipeline/fetch_and_parse.py"]
@@ -44,7 +48,7 @@ flowchart TD
     end
     O1 --> D1
     TABLE[("data/datum_offsets.json<br/>NAVD88→MHHW offset per station, ft")] -. read .-> D1
-    D2 -. new entry saved .-> TABLE
+    D2 -. "new entry saved<br/>(committed only if changed)" .-> TABLE
     D4 --> O2[/"data/twl_data_mhhw.json<br/>data/station_datums.json<br/>data/metadata.json"/]
     D5 --> O2
 
@@ -88,7 +92,7 @@ flowchart TD
 ```
 
 The chart shows the path from NOAA's model output to the app:
-- **Solid arrows** are the 6-hour run.
+- **Solid arrows** are one run. An hourly trigger stops at the cycle check unless NOAA has posted a new 6-hourly cycle, so the full run happens once per cycle.
 - **Dotted arrows** read from or write to the one-time datum-offset table.
 
 ---
