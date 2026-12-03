@@ -2,13 +2,25 @@ name: Update TWL Forecast Data
 
 on:
   schedule:
-    # Runs every 6 hours: 01:30, 07:30, 13:30, 19:30 UTC
-    # (90 min after NWM cycles t00z, t06z, t12z, t18z to allow processing)
-    - cron: '30 1,7,13,19 * * *'
-  workflow_dispatch:  # Allows manual trigger from GitHub UI
+    # Publishes each 6-hourly NWM cycle (t00z, t06z, t12z, t18z).
+    #
+    # The trigger is hourly on purpose. GitHub delays scheduled runs by hours
+    # and often drops them: with a 4-a-day cron only 1-2 runs a day started,
+    # leaving forecasts that had already expired. NOAA also posts each cycle
+    # ~2 h after its nominal time, so a fixed 90-minute offset was too early.
+    # Each hourly run first checks whether a new cycle is posted and skips
+    # everything else when it isn't, so the data still updates once per cycle.
+    # Minute 23 avoids the top-of-hour rush when GitHub drops the most runs.
+    - cron: '23 * * * *'
+  workflow_dispatch:  # Manual trigger from the GitHub UI; always runs
 
 permissions:
   contents: write  # Needed to push updated JSON files
+
+# Never run two updates at once; a queued run waits and then re-checks.
+concurrency:
+  group: update-twl-data
+  cancel-in-progress: false
 
 jobs:
   update-data:
@@ -24,7 +36,18 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Check for a new NWM cycle
+        id: cycle
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "Manual run: skipping the check"
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          else
+            python pipeline/check_new_cycle.py
+          fi
+
       - name: Cache pip packages
+        if: steps.cycle.outputs.new == 'true'
         uses: actions/cache@v4
         with:
           path: ~/.cache/pip
@@ -33,6 +56,7 @@ jobs:
             ${{ runner.os }}-pip-
 
       - name: Install dependencies
+        if: steps.cycle.outputs.new == 'true'
         uses: nick-fields/retry@v3
         with:
           timeout_minutes: 5
@@ -41,6 +65,7 @@ jobs:
           command: pip install -r pipeline/requirements.txt
 
       - name: Run TWL pipeline
+        if: steps.cycle.outputs.new == 'true'
         uses: nick-fields/retry@v3
         with:
           timeout_minutes: 10
@@ -49,6 +74,7 @@ jobs:
           command: python pipeline/fetch_and_parse.py
 
       - name: Run HTF threshold processor
+        if: steps.cycle.outputs.new == 'true'
         uses: nick-fields/retry@v3
         with:
           timeout_minutes: 5
@@ -57,6 +83,7 @@ jobs:
           command: python pipeline/htf_processor.py
 
       - name: Check if data changed
+        if: steps.cycle.outputs.new == 'true'
         id: check_changes
         run: |
           git add data/
@@ -69,7 +96,7 @@ jobs:
           fi
 
       - name: Commit and push
-        if: steps.check_changes.outputs.changed == 'true'
+        if: steps.cycle.outputs.new == 'true' && steps.check_changes.outputs.changed == 'true'
         run: |
           git config user.name "TWL Pipeline Bot"
           git config user.email "actions@github.com"
