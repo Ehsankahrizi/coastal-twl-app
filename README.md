@@ -1,6 +1,6 @@
 # Coastal TWL Forecast
 
-This repo is the automated data pipeline behind the **Coastal HTF Forecast** iOS app. Every 6 hours it:
+This repo is the automated data pipeline behind the **Coastal HTF Forecast** iOS app. For every 6-hourly NWM cycle it:
 
 1. **Downloads** NOAA National Water Model (NWM) short-range coastal Total Water Level (TWL) forecasts.
 2. **Converts** them from the NAVD88 datum to MHHW (Mean Higher High Water).
@@ -14,7 +14,7 @@ This repo is the automated data pipeline behind the **Coastal HTF Forecast** iOS
 ```mermaid
 flowchart TD
     %% ---------- triggers ----------
-    CRON(["⏰ GitHub Actions schedule<br/>01:30 · 07:30 · 13:30 · 19:30 UTC<br/>(90 min after NWM cycles 00z/06z/12z/18z)"])
+    CRON(["⏰ GitHub Actions, hourly at :23<br/>runs only when a new NWM cycle<br/>(00z/06z/12z/18z) is posted"])
     MANUAL(["▶ Manual run<br/>(workflow_dispatch)"])
     CRON --> S1
     MANUAL --> S1
@@ -78,7 +78,7 @@ flowchart TD
     BE --> O3
 
     %% ---------- publish ----------
-    O3 --> G1["Commit & push data/ (only if changed)"]
+    O3 --> G1["Deploy site + data/ to GitHub Pages<br/>(no commit; replaces the last run)"]
     G1 --> G2["GitHub Pages serves data/*.json over HTTPS"]
     G2 --> APP(["📱 Coastal HTF Forecast iOS app<br/>map markers colored by htf_status_*<br/>detail chart from nwm_htf_*"])
 
@@ -126,7 +126,7 @@ Results are saved to `data/datum_offsets.json`. As of Sep 2026:
 
 ### ① Download and parse the forecast — `fetch_and_parse.py`
 
-- **Schedule:** runs at 01:30, 07:30, 13:30 and 19:30 UTC, 90 minutes after each NWM cycle.
+- **Schedule:** the workflow is triggered every hour at :23. `check_new_cycle.py` runs first and skips the rest unless NOAA has posted a 00z/06z/12z/18z cycle newer than the published one. NOAA posts a cycle about 2 hours after its nominal time, so each cycle is published roughly 2–3 hours after it. Hourly triggers make up for GitHub delaying or dropping scheduled runs; a manual run from the Actions tab always runs.
 - **Which cycle:** the newest cycle available today; if none, yesterday's.
 - **Regions:** `atlgulf` and `pacific`.
 - **Source file:** `gs://national-water-model/nwm.YYYYMMDD/…/nwm.tCCz.short_range_coastal.total_water.REGION.shef`
@@ -155,8 +155,9 @@ This step is called from step ①.
 
 ### ④ Publish
 
-- **Commit:** changed files in `data/` are committed by the "TWL Pipeline Bot".
-- **Serve:** GitHub Pages serves them.
+- **Publish:** the generated files are deployed straight to GitHub Pages as a new deployment; they are not committed, so the repo does not grow with every run (they are listed in `.gitignore`). Pages must be set to **Source: GitHub Actions**.
+- **Datum offsets:** `data/datum_offsets.json` is the only data file a run can commit, and only when it looked up a station it had not seen before.
+- **Serve:** GitHub Pages serves the files at the URLs below.
 - **Retry:** if a run fails, `retry_on_failure.yml` waits one hour and re-runs it, at most twice.
 
 ---

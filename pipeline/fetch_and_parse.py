@@ -5,7 +5,7 @@ NWM Coastal TWL Forecast Pipeline
 Downloads SHEF forecast data from NOAA's National Water Model (NWM),
 parses it, matches station metadata, and exports JSON files for the iOS app.
 
-Runs automatically via GitHub Actions every 6 hours.
+Runs via GitHub Actions once per 6-hourly NWM cycle (see check_new_cycle.py).
 
 Outputs:
     data/stations.json   — Station metadata (id, name, lat, lon, etc.)

@@ -2,18 +2,38 @@ name: Update TWL Forecast Data
 
 on:
   schedule:
-    # Runs every 6 hours: 01:30, 07:30, 13:30, 19:30 UTC
-    # (90 min after NWM cycles t00z, t06z, t12z, t18z to allow processing)
-    - cron: '30 1,7,13,19 * * *'
-  workflow_dispatch:  # Allows manual trigger from GitHub UI
+    # Publishes each 6-hourly NWM cycle (t00z, t06z, t12z, t18z).
+    #
+    # The trigger is hourly on purpose. GitHub delays scheduled runs by hours
+    # and often drops them: with a 4-a-day cron only 1-2 runs a day started,
+    # leaving forecasts that had already expired. NOAA also posts each cycle
+    # ~2 h after its nominal time, so a fixed 90-minute offset was too early.
+    # Each hourly run first checks whether a new cycle is posted and skips
+    # everything else when it isn't, so the data still updates once per cycle.
+    # Minute 23 avoids the top-of-hour rush when GitHub drops the most runs.
+    - cron: '23 * * * *'
+  workflow_dispatch:  # Manual trigger from the GitHub UI; always runs
 
+# The forecast files are published straight to GitHub Pages as a deployment,
+# not committed: each run replaces the previous data, so keeping every run in
+# git history only grew the repo. Requires Settings → Pages → Source:
+# "GitHub Actions".
 permissions:
-  contents: write  # Needed to push updated JSON files
+  contents: write  # only to commit data/datum_offsets.json when it gains stations
+  pages: write     # deploy to GitHub Pages
+  id-token: write  # required by actions/deploy-pages
+
+# Never run two updates at once; a queued run waits and then re-checks.
+concurrency:
+  group: update-twl-data
+  cancel-in-progress: false
 
 jobs:
-  update-data:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      new: ${{ steps.cycle.outputs.new }}
 
     steps:
       - name: Checkout repo
@@ -24,7 +44,18 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Check for a new NWM cycle
+        id: cycle
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "Manual run: skipping the check"
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          else
+            python pipeline/check_new_cycle.py
+          fi
+
       - name: Cache pip packages
+        if: steps.cycle.outputs.new == 'true'
         uses: actions/cache@v4
         with:
           path: ~/.cache/pip
@@ -33,6 +64,7 @@ jobs:
             ${{ runner.os }}-pip-
 
       - name: Install dependencies
+        if: steps.cycle.outputs.new == 'true'
         uses: nick-fields/retry@v3
         with:
           timeout_minutes: 5
@@ -41,6 +73,7 @@ jobs:
           command: pip install -r pipeline/requirements.txt
 
       - name: Run TWL pipeline
+        if: steps.cycle.outputs.new == 'true'
         uses: nick-fields/retry@v3
         with:
           timeout_minutes: 10
@@ -49,6 +82,7 @@ jobs:
           command: python pipeline/fetch_and_parse.py
 
       - name: Run HTF threshold processor
+        if: steps.cycle.outputs.new == 'true'
         uses: nick-fields/retry@v3
         with:
           timeout_minutes: 5
@@ -56,28 +90,48 @@ jobs:
           retry_wait_seconds: 30
           command: python pipeline/htf_processor.py
 
-      - name: Check if data changed
-        id: check_changes
+      # The datum offset table is an input the pipeline keeps, not an output:
+      # a run looks up any station it hasn't seen before and adds it. Commit
+      # only that file, and only when it actually changed (rare).
+      - name: Save new datum offsets
+        if: steps.cycle.outputs.new == 'true'
         run: |
-          git add data/
-          if git diff --staged --quiet; then
-            echo "changed=false" >> $GITHUB_OUTPUT
-            echo "No data changes detected"
-          else
-            echo "changed=true" >> $GITHUB_OUTPUT
-            echo "Data updated!"
+          if git diff --quiet -- data/datum_offsets.json; then
+            echo "Datum offsets unchanged"
+            exit 0
           fi
-
-      - name: Commit and push
-        if: steps.check_changes.outputs.changed == 'true'
-        run: |
           git config user.name "TWL Pipeline Bot"
           git config user.email "actions@github.com"
-          git commit -m "Update TWL forecast data $(date -u +'%Y-%m-%d %H:%M UTC')"
-          # retry the push in case of transient git server issues
+          git add data/datum_offsets.json
+          git commit -m "Add datum offsets for new stations"
           for i in 1 2 3; do
             git push && break
             echo "Push failed (attempt $i). Retrying in 30s..."
             sleep 30
             git pull --rebase
           done
+
+      # Same Jekyll build GitHub Pages used when it served the main branch, so
+      # every existing URL (data/*.json, privacy.html, the README index) stays.
+      - name: Build Pages site
+        if: steps.cycle.outputs.new == 'true'
+        uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./
+          destination: ./_site
+
+      - name: Upload Pages artifact
+        if: steps.cycle.outputs.new == 'true'
+        uses: actions/upload-pages-artifact@v3
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.new == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
