@@ -8,8 +8,8 @@ on:
     # run first checks whether a cycle newer than the published one is
     # available and skips everything else when it isn't, so a run GitHub
     # delays or drops (it often does) is simply made up an hour later.
-    # Minute 23 avoids the top-of-hour rush when GitHub drops the most runs.
-    - cron: '23 * * * *'
+    # Minute 17 avoids the top-of-hour rush when GitHub drops the most runs.
+    - cron: '17 * * * *'
   workflow_dispatch:  # Manual trigger from the GitHub UI; always runs
 
 # The forecast files are published straight to GitHub Pages as a deployment,
