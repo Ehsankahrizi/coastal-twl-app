@@ -9,8 +9,17 @@ on:
     # available and skips everything else when it isn't, so a run GitHub
     # delays or drops (it often does) is simply made up an hour later.
     # Minute 17 avoids the top-of-hour rush when GitHub drops the most runs.
+    #
+    # GitHub stopped starting this schedule at all after the history rewrite
+    # of 2026-12-03, so a Cloudflare Worker (scheduler/) also triggers the
+    # workflow every hour at :47 through workflow_dispatch with check=true.
     - cron: '17 * * * *'
-  workflow_dispatch:  # Manual trigger from the GitHub UI; always runs
+  workflow_dispatch:
+    inputs:
+      check:
+        description: "Skip the run unless NOAA has posted a new cycle"
+        type: boolean
+        default: false  # a manual run from the Actions tab always runs
 
 # The forecast files are published straight to GitHub Pages as a deployment,
 # not committed: each run replaces the previous data, so keeping every run in
@@ -45,7 +54,7 @@ jobs:
       - name: Check for a new NWM cycle
         id: cycle
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.check }}" != "true" ]; then
             echo "Manual run: skipping the check"
             echo "new=true" >> "$GITHUB_OUTPUT"
           else

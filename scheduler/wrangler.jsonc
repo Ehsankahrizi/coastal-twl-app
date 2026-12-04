@@ -1,0 +1,11 @@
+{
+  "name": "twl-hourly-scheduler",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "triggers": {
+    // Every hour at minute 47 (UTC): 30 minutes after the GitHub schedule.
+    "crons": ["47 * * * *"]
+  },
+  "observability": { "enabled": true }
+}

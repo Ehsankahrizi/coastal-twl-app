@@ -1,5 +1,5 @@
 # Pipeline outputs: generated on every run and deployed straight to GitHub
-# Pages by .github/workflows/update_twl.yml, so they are not kept in git.
+# Pages by .github/workflows/hourly_update.yml, so they are not kept in git.
 data/stations.json
 data/twl_data.json
 data/twl_data_mhhw.json

@@ -14,7 +14,7 @@ This repo is the automated data pipeline behind the **Coastal HTF Forecast** iOS
 ```mermaid
 flowchart TD
     %% ---------- triggers ----------
-    CRON(["⏰ GitHub Actions, hourly at :17"])
+    CRON(["⏰ Hourly: GitHub at :17,<br/>Cloudflare Worker at :47"])
     MANUAL(["▶ Manual run<br/>(workflow_dispatch)"])
     CHK{"pipeline/check_new_cycle.py<br/>NOAA posted an hourly cycle<br/>newer than the live metadata.json?"}
     SKIP(["Stop: nothing new<br/>(~12 s, nothing published)"])
@@ -130,7 +130,7 @@ Results are saved to `data/datum_offsets.json`. As of Sep 2026:
 
 ### ① Download and parse the forecast — `fetch_and_parse.py`
 
-- **Schedule:** the workflow is triggered every hour at :17. `check_new_cycle.py` runs first and skips the rest unless NOAA has posted a cycle (NWM short-range coastal runs every hour, t00z … t23z) newer than the published one. NOAA posts a cycle about 1–2 hours after its nominal time, so the app's data is typically 2–3 hours behind the cycle time. Hourly triggers make up for GitHub delaying or dropping scheduled runs; a manual run from the Actions tab always runs.
+- **Schedule:** the workflow is triggered every hour at :17 by its own GitHub schedule and at :47 by a Cloudflare Worker (`scheduler/`), which calls `workflow_dispatch` with `check=true` because GitHub's scheduled runs are unreliable. `check_new_cycle.py` runs first and skips the rest unless NOAA has posted a cycle (NWM short-range coastal runs every hour, t00z … t23z) newer than the published one. NOAA posts a cycle about 1–2 hours after its nominal time, so the app's data is typically 2–3 hours behind the cycle time. Hourly triggers make up for GitHub delaying or dropping scheduled runs; a manual run from the Actions tab always runs.
 - **Which cycle:** the newest cycle available today; if none, yesterday's.
 - **Regions:** `atlgulf` and `pacific`.
 - **Source file:** `gs://national-water-model/nwm.YYYYMMDD/…/nwm.tCCz.short_range_coastal.total_water.REGION.shef`
