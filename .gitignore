@@ -14,3 +14,6 @@ data/htf_status_10km.json
 _site/
 __pycache__/
 .DS_Store
+
+# Wrangler cache from deploying the Cloudflare Worker
+scheduler/.wrangler/
